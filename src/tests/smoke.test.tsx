@@ -33,7 +33,7 @@ beforeEach(() => {
   };
 });
 
-describe('Focused Browser Smoke Tests (Phase 1)', () => {
+describe('Focused Browser Smoke Tests', () => {
   /* -------------------------------------------------------------
    * 1. Home Page Navigation & Content
    * ------------------------------------------------------------- */
@@ -46,7 +46,7 @@ describe('Focused Browser Smoke Tests (Phase 1)', () => {
 
     expect(screen.getByText(/Understand shortest paths/i)).toBeDefined();
     expect(
-      screen.getByText(/Build a graph, run BFS or Dijkstra, and replay every step/i)
+      screen.getByText(/Build a directed or undirected graph, run BFS, DFS, Dijkstra, or Floyd–Warshall/i)
     ).toBeDefined();
 
     const openVisualizerCta = screen.getByRole('link', { name: /Open Visualizer/i });
@@ -54,6 +54,9 @@ describe('Focused Browser Smoke Tests (Phase 1)', () => {
 
     const compareCta = screen.getByRole('link', { name: /Compare Algorithms/i });
     expect(compareCta.getAttribute('href')).toBe('/compare');
+
+    expect(screen.getByRole('region', { name: 'Live Dijkstra algorithm preview' })).toBeDefined();
+    expect(screen.getByText('Initialize distances from source A')).toBeDefined();
   });
 
   /* -------------------------------------------------------------
@@ -99,7 +102,7 @@ describe('Focused Browser Smoke Tests (Phase 1)', () => {
    * 4. BFS Visualization Pipeline (C++ WASM Engine)
    * ------------------------------------------------------------- */
   it('executes Breadth-First Search visualization via C++ WASM and returns valid step sequence', async () => {
-    const preset = PRESET_GRAPHS[0];
+    const preset = PRESET_GRAPHS.find((p) => p.id === 'bfs-vs-dijkstra-tradeoff')!;
     const snapshots = await executeAlgorithmWasm(
       'bfs',
       preset.nodes,
@@ -119,7 +122,7 @@ describe('Focused Browser Smoke Tests (Phase 1)', () => {
    * 5. Dijkstra’s Algorithm Visualization Pipeline (C++ WASM Engine)
    * ------------------------------------------------------------- */
   it('executes Dijkstra’s Algorithm visualization via C++ WASM and returns valid step sequence', async () => {
-    const preset = PRESET_GRAPHS[0];
+    const preset = PRESET_GRAPHS.find((p) => p.id === 'bfs-vs-dijkstra-tradeoff')!;
     const snapshots = await executeAlgorithmWasm(
       'dijkstra',
       preset.nodes,
@@ -315,7 +318,11 @@ describe('Focused Browser Smoke Tests (Phase 1)', () => {
    * 10. Comparison Page Dual Execution & Metric Display
    * ------------------------------------------------------------- */
   it('renders Comparison Page and executes side-by-side comparison', async () => {
-    render(<ComparisonPage theme="light" />);
+    render(
+      <MemoryRouter>
+        <ComparisonPage theme="light" />
+      </MemoryRouter>
+    );
 
     expect(screen.getByText('Algorithm Comparison')).toBeDefined();
     expect(screen.getByText(/BFS minimizes the number of edges. Dijkstra minimizes total weight./i)).toBeDefined();
@@ -337,9 +344,9 @@ describe('Focused Browser Smoke Tests (Phase 1)', () => {
 
     expect(screen.getByText('About PathScope')).toBeDefined();
     expect(screen.getByText('What PathScope does')).toBeDefined();
-    expect(screen.getByText('Why BFS and Dijkstra were selected')).toBeDefined();
+    expect(screen.getByText('Four foundational algorithms')).toBeDefined();
     expect(screen.getByText('C++ and WebAssembly architecture')).toBeDefined();
     expect(screen.getByText('Implemented capabilities')).toBeDefined();
-    expect(screen.getByText(/This release intentionally focuses on BFS and Dijkstra as the completed Phase 1 milestone./i)).toBeDefined();
+    expect(screen.getByText(/PathScope v1\.0\.0/i)).toBeDefined();
   });
 });

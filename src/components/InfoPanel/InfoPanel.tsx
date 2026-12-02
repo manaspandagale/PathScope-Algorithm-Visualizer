@@ -30,12 +30,22 @@ export const InfoPanel: React.FC<InfoPanelProps> = ({
   const metadata = ALGORITHMS_METADATA[algorithm];
   const [activeTab, setActiveTab] = useState<TabType>('explanation');
 
-  const subtitle = algorithm === 'dijkstra' ? 'Greedy weighted path' : 'Level-order unweighted search';
+  const subtitleMap: Record<AlgorithmType, string> = {
+    bfs: 'Level-order unweighted search',
+    dfs: 'Depth-first stack & backtracking',
+    dijkstra: 'Greedy weighted shortest path',
+    'floyd-warshall': 'All-pairs DP distance matrix',
+  };
+  const subtitle = subtitleMap[algorithm];
 
   const tabs: { id: TabType; label: string; icon: React.ReactNode }[] = [
     { id: 'explanation', label: 'Explanation', icon: <BookOpen className="w-3.5 h-3.5" /> },
     { id: 'pseudocode', label: 'Pseudocode', icon: <Code className="w-3.5 h-3.5" /> },
-    { id: 'data', label: 'Data', icon: <Layers className="w-3.5 h-3.5" /> },
+    {
+      id: 'data',
+      label: algorithm === 'floyd-warshall' ? 'Matrix' : 'Data',
+      icon: <Layers className="w-3.5 h-3.5" />,
+    },
     { id: 'result', label: 'Result', icon: <CheckCircle2 className="w-3.5 h-3.5" /> },
   ];
 
@@ -66,9 +76,9 @@ export const InfoPanel: React.FC<InfoPanelProps> = ({
             {subtitle}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <span
-            className="text-xs font-mono font-medium px-2 py-0.5 rounded border"
+            className="text-xs font-mono font-medium px-2 py-0.5 rounded border whitespace-nowrap shrink-0"
             style={{
               backgroundColor: 'var(--background)',
               borderColor: 'var(--border)',

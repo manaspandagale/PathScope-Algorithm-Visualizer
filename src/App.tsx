@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import type { Node, Edge } from '@xyflow/react';
 import type { AlgorithmType, GraphNodeData, GraphEdgeData } from './types/graph';
 import { PRESET_GRAPHS } from './data/presetGraphs';
 import { TopNav } from './components/Navigation/TopNav';
+import { loadRecentGraph, saveRecentGraph } from './utils/graphPersistence';
 
 // Route-level code splitting for production bundle optimization
 const HomePage = React.lazy(() => import('./pages/HomePage'));
@@ -32,16 +33,51 @@ export const App: React.FC = () => {
     }
   }, [theme]);
 
-  // Initial graph preset: DAA Textbook Classic
-  const initialPreset = PRESET_GRAPHS[0];
-  const [nodes, setNodes] = useState<Node<GraphNodeData>[]>(initialPreset.nodes);
-  const [edges, setEdges] = useState<Edge<GraphEdgeData>[]>(initialPreset.edges);
-  const [sourceId, setSourceId] = useState<string>(initialPreset.sourceId);
-  const [targetId, setTargetId] = useState<string>(initialPreset.targetId);
+  // Initial graph state: restore most recent graph from localStorage or fall back to first preset
+  const [initialState] = useState(() => {
+    const saved = loadRecentGraph();
+    if (saved) return saved;
+    const preset = PRESET_GRAPHS[0];
+    return {
+      version: 1 as const,
+      nodes: preset.nodes,
+      edges: preset.edges,
+      sourceId: preset.sourceId,
+      targetId: preset.targetId,
+      isDirected: preset.isDirected,
+      algorithm: 'dijkstra' as AlgorithmType,
+    };
+  });
+
+  const [nodes, setNodes] = useState<Node<GraphNodeData>[]>(initialState.nodes);
+  const [edges, setEdges] = useState<Edge<GraphEdgeData>[]>(initialState.edges);
+  const [sourceId, setSourceId] = useState<string>(initialState.sourceId);
+  const [targetId, setTargetId] = useState<string>(initialState.targetId);
+  const [isDirected, setIsDirected] = useState<boolean>(initialState.isDirected);
 
   // Algorithm selection
-  const [algorithm, setAlgorithm] = useState<AlgorithmType>('dijkstra');
+  const [algorithm, setAlgorithm] = useState<AlgorithmType>(initialState.algorithm || 'dijkstra');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+
+  // Persist most recent graph to localStorage (skip initial mount to avoid overwriting restored state)
+  const isInitialMountRef = useRef(true);
+  useEffect(() => {
+    if (isInitialMountRef.current) {
+      isInitialMountRef.current = false;
+      return;
+    }
+    if (nodes.length > 0) {
+      saveRecentGraph({
+        version: 1,
+        nodes,
+        edges,
+        sourceId,
+        targetId,
+        isDirected,
+        algorithm,
+      });
+    }
+  }, [nodes, edges, sourceId, targetId, isDirected, algorithm]);
 
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -117,6 +153,8 @@ export const App: React.FC = () => {
                     setSourceId={setSourceId}
                     targetId={targetId}
                     setTargetId={setTargetId}
+                    isDirected={isDirected}
+                    setIsDirected={setIsDirected}
                     algorithm={algorithm}
                     setAlgorithm={setAlgorithm}
                     selectedNodeId={selectedNodeId}

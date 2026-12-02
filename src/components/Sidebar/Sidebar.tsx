@@ -9,12 +9,15 @@ interface SidebarProps {
   algorithm: AlgorithmType;
   setAlgorithm: (algo: AlgorithmType) => void;
   nodes: Node<GraphNodeData>[];
+  edges?: Edge<GraphEdgeData>[];
   setNodes: React.Dispatch<React.SetStateAction<Node<GraphNodeData>[]>>;
   setEdges: React.Dispatch<React.SetStateAction<Edge<GraphEdgeData>[]>>;
   sourceId: string;
   targetId: string;
   setSourceId: (id: string) => void;
   setTargetId: (id: string) => void;
+  isDirected: boolean;
+  setIsDirected: (directed: boolean) => void;
   onResetVisualization: () => void;
 }
 
@@ -22,12 +25,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
   algorithm,
   setAlgorithm,
   nodes,
+  edges = [],
   setNodes,
   setEdges,
   sourceId,
   targetId,
   setSourceId,
   setTargetId,
+  isDirected,
+  setIsDirected,
   onResetVisualization,
 }) => {
   return (
@@ -64,13 +70,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* 3. Graph Configuration */}
       <section>
         <GraphTools
+          algorithm={algorithm}
+          setAlgorithm={setAlgorithm}
           nodes={nodes}
+          edges={edges}
           setNodes={setNodes}
           setEdges={setEdges}
           sourceId={sourceId}
           targetId={targetId}
           setSourceId={setSourceId}
           setTargetId={setTargetId}
+          isDirected={isDirected}
+          setIsDirected={setIsDirected}
           onResetVisualization={onResetVisualization}
         />
       </section>

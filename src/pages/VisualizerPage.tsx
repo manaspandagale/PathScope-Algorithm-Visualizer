@@ -29,6 +29,8 @@ export interface VisualizerPageProps {
   setSourceId: (id: string) => void;
   targetId: string;
   setTargetId: (id: string) => void;
+  isDirected?: boolean;
+  setIsDirected?: (directed: boolean) => void;
   algorithm: AlgorithmType;
   setAlgorithm: (algo: AlgorithmType) => void;
   selectedNodeId: string | null;
@@ -45,14 +47,30 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({
   setSourceId,
   targetId,
   setTargetId,
+  isDirected: isDirectedProp,
+  setIsDirected: setIsDirectedProp,
   algorithm,
   setAlgorithm,
   selectedNodeId,
   setSelectedNodeId,
 }) => {
   const [searchParams] = useSearchParams();
+  const [localIsDirected, setLocalIsDirected] = useState<boolean>(false);
+  const isDirected = isDirectedProp ?? localIsDirected;
+  const setIsDirected = setIsDirectedProp ?? setLocalIsDirected;
 
   // Desktop side panels state
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(true);
   const [desktopInspectorOpen, setDesktopInspectorOpen] = useState<boolean>(true);
   const [inspectorWidth, setInspectorWidth] = useState<number>(420);
@@ -107,7 +125,12 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({
   // Read URL params for algorithm initialization
   useEffect(() => {
     const algoParam = searchParams.get('algo') as AlgorithmType;
-    if (algoParam === 'bfs' || algoParam === 'dijkstra') {
+    if (
+      algoParam === 'bfs' ||
+      algoParam === 'dfs' ||
+      algoParam === 'dijkstra' ||
+      algoParam === 'floyd-warshall'
+    ) {
       setAlgorithm(algoParam);
     }
   }, [searchParams, setAlgorithm]);
@@ -145,7 +168,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({
     edges,
     sourceId,
     targetId,
-    isDirected: false,
+    isDirected,
   });
 
   // Listen for custom edge weight modal events
@@ -340,7 +363,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({
       </div>
 
       {/* Main Workbench: Left Rail + Center Canvas + Right Inspector */}
-      <div className="flex-1 flex overflow-hidden relative">
+      <div className="flex-1 flex min-h-0 min-w-0 overflow-hidden relative">
         {/* Backdrop for mobile drawer */}
         {(mobileConfigOpen || mobileInspectorOpen) && (
           <div
@@ -379,50 +402,27 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({
               algorithm={algorithm}
               setAlgorithm={setAlgorithm}
               nodes={nodes}
+              edges={edges}
               setNodes={setNodes}
               setEdges={setEdges}
               sourceId={sourceId}
               targetId={targetId}
               setSourceId={setSourceId}
               setTargetId={setTargetId}
+              isDirected={isDirected}
+              setIsDirected={setIsDirected}
               onResetVisualization={restart}
             />
           </div>
         </div>
 
         {/* Center Graph Canvas */}
-        <main className="flex-1 h-full relative overflow-hidden">
-          {/* Quick toggle for desktop left sidebar */}
-          <div className="hidden lg:block absolute top-4 left-4 z-20">
-            {!desktopSidebarOpen && (
-              <IconButton
-                icon={<ChevronRight className="w-4 h-4" />}
-                label="Expand Graph Controls"
-                onClick={() => setDesktopSidebarOpen(true)}
-                variant="surface"
-                size="sm"
-              />
-            )}
-          </div>
-
-          {/* Quick toggle for desktop right inspector */}
-          <div className="hidden lg:block absolute top-4 right-4 z-20">
-            {!desktopInspectorOpen && (
-              <IconButton
-                icon={<ChevronLeft className="w-4 h-4" />}
-                label="Expand Step Inspector"
-                onClick={() => setDesktopInspectorOpen(true)}
-                variant="surface"
-                size="sm"
-              />
-            )}
-          </div>
-
+        <main className="flex-1 min-w-0 min-h-0 h-full relative overflow-hidden flex flex-col">
           {isLoadingWasm ? (
             <div
-              className="absolute top-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 rounded border text-xs font-mono font-medium shadow-sm"
+              className="w-full shrink-0 border-b flex items-center justify-center gap-2 px-4 py-1.5 text-xs font-mono font-medium"
               style={{
-                backgroundColor: 'var(--surface-elevated)',
+                backgroundColor: 'var(--surface)',
                 borderColor: 'var(--border)',
                 color: 'var(--text-secondary)',
               }}
@@ -441,23 +441,51 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({
             />
           )}
 
-          <GraphCanvas
-            nodes={nodes}
-            edges={edges}
-            setNodes={setNodes}
-            setEdges={setEdges}
-            sourceId={sourceId}
-            targetId={targetId}
-            setSourceId={setSourceId}
-            setTargetId={setTargetId}
-            currentSnapshot={currentSnapshot}
-            isDirected={false}
-            selectedNodeId={selectedNodeId}
-            setSelectedNodeId={setSelectedNodeId}
-            theme={theme}
-            desktopSidebarOpen={desktopSidebarOpen}
-            desktopInspectorOpen={desktopInspectorOpen}
-          />
+          <div className="flex-1 min-h-0 relative">
+            {/* Quick toggle for desktop left sidebar */}
+            <div className="hidden lg:block absolute top-4 left-4 z-20">
+              {!desktopSidebarOpen && (
+                <IconButton
+                  icon={<ChevronRight className="w-4 h-4" />}
+                  label="Expand Graph Controls"
+                  onClick={() => setDesktopSidebarOpen(true)}
+                  variant="surface"
+                  size="sm"
+                />
+              )}
+            </div>
+
+            {/* Quick toggle for desktop right inspector */}
+            <div className="hidden lg:block absolute top-4 right-4 z-20">
+              {!desktopInspectorOpen && (
+                <IconButton
+                  icon={<ChevronLeft className="w-4 h-4" />}
+                  label="Expand Step Inspector"
+                  onClick={() => setDesktopInspectorOpen(true)}
+                  variant="surface"
+                  size="sm"
+                />
+              )}
+            </div>
+
+            <GraphCanvas
+              nodes={nodes}
+              edges={edges}
+              setNodes={setNodes}
+              setEdges={setEdges}
+              sourceId={sourceId}
+              targetId={targetId}
+              setSourceId={setSourceId}
+              setTargetId={setTargetId}
+              currentSnapshot={currentSnapshot}
+              isDirected={isDirected}
+              selectedNodeId={selectedNodeId}
+              setSelectedNodeId={setSelectedNodeId}
+              theme={theme}
+              desktopSidebarOpen={desktopSidebarOpen}
+              desktopInspectorOpen={desktopInspectorOpen}
+            />
+          </div>
         </main>
 
         {/* Right Inspector (Desktop: resizable & expandable, Mobile: drawer) */}
@@ -474,7 +502,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({
           style={{
             backgroundColor: 'var(--surface)',
             borderLeft: desktopInspectorOpen ? '1px solid var(--border)' : 'none',
-            width: typeof window !== 'undefined' && window.innerWidth >= 1024
+            width: isDesktop
               ? (desktopInspectorOpen ? (isInspectorExpanded ? 580 : inspectorWidth) : 0)
               : undefined,
           }}
@@ -532,6 +560,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({
         isOpen={edgeModalState.isOpen}
         edgeId={edgeModalState.edgeId}
         initialWeight={edgeModalState.currentWeight}
+        algorithm={algorithm}
         onSave={handleSaveEdgeWeight}
         onClose={() => setEdgeModalState((prev) => ({ ...prev, isOpen: false }))}
       />

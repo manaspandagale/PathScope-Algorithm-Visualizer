@@ -10,14 +10,18 @@ include_directories(include)
 add_executable(algorithm_tests
     tests/algorithm_tests.cpp
     src/bfs.cpp
+    src/dfs.cpp
     src/dijkstra.cpp
+    src/floyd_warshall.cpp
 )
 
 # If compiling with Emscripten, build the WebAssembly target
 if (EMSCRIPTEN)
     add_executable(algorithm_wasm
         src/bfs.cpp
+        src/dfs.cpp
         src/dijkstra.cpp
+        src/floyd_warshall.cpp
         src/bindings.cpp
     )
     set_target_properties(algorithm_wasm PROPERTIES

@@ -1,6 +1,8 @@
 #include "../include/graph.hpp"
 #include "../include/bfs.hpp"
+#include "../include/dfs.hpp"
 #include "../include/dijkstra.hpp"
+#include "../include/floyd_warshall.hpp"
 
 #include <iostream>
 #include <cassert>
@@ -480,6 +482,308 @@ void test_dijkstra_self_loop() {
     std::cout << "  -> PASSED: Self-loop rejected.\n";
 }
 
+// ==========================================
+// Floyd-Warshall Tests
+// ==========================================
+
+void test_fw_all_pairs_and_path() {
+    std::cout << "[TEST] Floyd-Warshall: All-pairs matrix and path reconstruction...\n";
+    Graph g;
+    g.nodes = {{"A", "A"}, {"B", "B"}, {"C", "C"}, {"D", "D"}};
+    g.edges = {
+        {"e1", "A", "B", 3.0},
+        {"e2", "B", "C", 2.0},
+        {"e3", "C", "D", 1.0},
+        {"e4", "A", "D", 10.0}
+    };
+    g.isDirected = true;
+
+    auto snaps = execute_floyd_warshall(g, "A", "D");
+    assert(!snaps.empty());
+    const auto& last = snaps.back();
+    assert(last.status == "found");
+    assert(last.dataStructureType == "matrix");
+    assert(std::abs(last.totalCost - 6.0) < 1e-6);
+    assert(last.hopCount == 3);
+    assert(last.pathNodes == (std::vector<std::string>{"A", "B", "C", "D"}));
+    assert(last.distanceMatrix.size() == 4);
+    // dist[A][C] = 5.0
+    assert(std::abs(last.distanceMatrix[0][2] - 5.0) < 1e-6);
+    std::cout << "  -> PASSED: All-pairs distances and path verified.\n";
+}
+
+void test_fw_negative_edges() {
+    std::cout << "[TEST] Floyd-Warshall: Negative edge weights (no cycle)...\n";
+    Graph g;
+    g.nodes = {{"A", "A"}, {"B", "B"}, {"C", "C"}};
+    g.edges = {
+        {"e1", "A", "B", 4.0},
+        {"e2", "B", "C", -2.0},
+        {"e3", "A", "C", 5.0}
+    };
+    g.isDirected = true;
+
+    auto snaps = execute_floyd_warshall(g, "A", "C");
+    const auto& last = snaps.back();
+    assert(last.status == "found");
+    assert(!last.negativeCycleDetected);
+    assert(std::abs(last.totalCost - 2.0) < 1e-6);
+    assert(last.pathNodes == (std::vector<std::string>{"A", "B", "C"}));
+    std::cout << "  -> PASSED: Negative edge weight handled accurately (cost 2.0).\n";
+}
+
+void test_fw_negative_cycle_detection() {
+    std::cout << "[TEST] Floyd-Warshall: Negative-weight cycle detection...\n";
+    Graph g;
+    g.nodes = {{"A", "A"}, {"B", "B"}, {"C", "C"}};
+    g.edges = {
+        {"e1", "A", "B", 1.0},
+        {"e2", "B", "C", -3.0},
+        {"e3", "C", "A", 1.0}
+    };
+    g.isDirected = true;
+
+    auto snaps = execute_floyd_warshall(g, "A", "C");
+    const auto& last = snaps.back();
+    assert(last.status == "negative-cycle");
+    assert(last.operation == "negative-cycle");
+    assert(last.negativeCycleDetected);
+    std::cout << "  -> PASSED: Negative cycle detected and reported.\n";
+}
+
+void test_fw_disconnected() {
+    std::cout << "[TEST] Floyd-Warshall: Disconnected graph...\n";
+    Graph g;
+    g.nodes = {{"A", "A"}, {"B", "B"}, {"C", "C"}};
+    g.edges = {{"e1", "A", "B", 2.0}};
+    g.isDirected = true;
+
+    auto snaps = execute_floyd_warshall(g, "A", "C");
+    const auto& last = snaps.back();
+    assert(last.status == "unreachable");
+    assert(last.pathNodes.empty());
+    assert(std::isinf(last.distanceMatrix[0][2]));
+    std::cout << "  -> PASSED: Unreachable pair reported cleanly.\n";
+}
+
+void test_fw_positive_cycle() {
+    std::cout << "[TEST] Floyd-Warshall: Positive cyclic graph...\n";
+    Graph g;
+    g.nodes = {{"A", "A"}, {"B", "B"}, {"C", "C"}};
+    g.edges = {
+        {"e1", "A", "B", 2.0},
+        {"e2", "B", "C", 3.0},
+        {"e3", "C", "A", 1.0}
+    };
+    g.isDirected = true;
+
+    auto snaps = execute_floyd_warshall(g, "A", "C");
+    assert(snaps.back().status == "found");
+    assert(std::abs(snaps.back().totalCost - 5.0) < 1e-6);
+    std::cout << "  -> PASSED: Positive cycle handled without false negative-cycle.\n";
+}
+
+void test_fw_source_equals_destination() {
+    std::cout << "[TEST] Floyd-Warshall: Source equals destination...\n";
+    Graph g;
+    g.nodes = {{"A", "A"}, {"B", "B"}};
+    g.edges = {{"e1", "A", "B", 4.0}};
+    g.isDirected = false;
+
+    auto snaps = execute_floyd_warshall(g, "A", "A");
+    assert(snaps.back().status == "found");
+    assert(snaps.back().totalCost == 0.0);
+    assert(snaps.back().hopCount == 0);
+    assert(snaps.back().pathNodes == (std::vector<std::string>{"A"}));
+    std::cout << "  -> PASSED: Source == destination handled trivially.\n";
+}
+
+void test_fw_deterministic_and_invalid() {
+    std::cout << "[TEST] Floyd-Warshall: Deterministic order and invalid input...\n";
+    Graph empty;
+    assert(execute_floyd_warshall(empty, "A", "B")[0].status == "invalid");
+
+    Graph selfLoop;
+    selfLoop.nodes = {{"A", "A"}};
+    selfLoop.edges = {{"e1", "A", "A", -1.0}};
+    assert(execute_floyd_warshall(selfLoop, "A", "A")[0].status == "invalid");
+
+    Graph g;
+    g.nodes = {{"C", "C"}, {"A", "A"}, {"B", "B"}};
+    g.edges = {{"e1", "A", "B", 1.0}, {"e2", "B", "C", 2.0}};
+    g.isDirected = true;
+    auto s1 = execute_floyd_warshall(g, "A", "C");
+    auto s2 = execute_floyd_warshall(g, "A", "C");
+    assert(s1.size() == s2.size());
+    for (size_t i = 0; i < s1.size(); ++i) {
+        assert(s1[i].stepNumber == s2[i].stepNumber);
+        assert(s1[i].operation == s2[i].operation);
+        assert(s1[i].floydK == s2[i].floydK);
+    }
+    std::cout << "  -> PASSED: Deterministic execution and invalid input checks verified.\n";
+}
+
+// ==========================================
+// DFS Tests
+// ==========================================
+
+void test_dfs_stack_and_discovery_order() {
+    std::cout << "[TEST] DFS: Stack-based depth-first discovery order...\n";
+    Graph g;
+    g.nodes = {{"A", "A"}, {"B", "B"}, {"C", "C"}, {"D", "D"}, {"E", "E"}};
+    // A -> B -> D, and A -> C; target is E from C (so DFS goes A -> B -> D, backtracks to A, then C -> E)
+    g.edges = {
+        {"e1", "A", "B", 1.0},
+        {"e2", "A", "C", 1.0},
+        {"e3", "B", "D", 1.0},
+        {"e4", "C", "E", 1.0}
+    };
+    g.isDirected = true;
+
+    auto snaps = execute_dfs(g, "A", "E");
+    assert(!snaps.empty());
+    const auto& last = snaps.back();
+    assert(last.status == "found");
+    assert(last.dataStructureType == "stack");
+    assert(last.pathNodes == (std::vector<std::string>{"A", "C", "E"}));
+    // Discovery order must visit B and D before C
+    assert(last.traversalOrder == (std::vector<std::string>{"A", "B", "D", "C", "E"}));
+    std::cout << "  -> PASSED: Depth-first discovery order verified.\n";
+}
+
+void test_dfs_backtracking() {
+    std::cout << "[TEST] DFS: Explicit backtracking snapshot...\n";
+    Graph g;
+    g.nodes = {{"A", "A"}, {"B", "B"}, {"C", "C"}, {"D", "D"}};
+    g.edges = {
+        {"e1", "A", "B", 1.0},
+        {"e2", "B", "C", 1.0},
+        {"e3", "A", "D", 1.0}
+    };
+    g.isDirected = true;
+
+    auto snaps = execute_dfs(g, "A", "D");
+    bool sawBacktrack = false;
+    for (const auto& s : snaps) {
+        if (s.operation == "backtrack") {
+            sawBacktrack = true;
+            break;
+        }
+    }
+    assert(sawBacktrack);
+    assert(snaps.back().status == "found");
+    assert(snaps.back().pathNodes == (std::vector<std::string>{"A", "D"}));
+    std::cout << "  -> PASSED: Backtracking snapshots emitted.\n";
+}
+
+void test_dfs_disconnected() {
+    std::cout << "[TEST] DFS: Disconnected graph...\n";
+    Graph g;
+    g.nodes = {{"A", "A"}, {"B", "B"}, {"C", "C"}};
+    g.edges = {{"e1", "A", "B", 1.0}};
+    g.isDirected = false;
+
+    auto snaps = execute_dfs(g, "A", "C");
+    assert(!snaps.empty());
+    assert(snaps.back().status == "unreachable");
+    assert(snaps.back().operation == "unreachable");
+    assert(snaps.back().pathNodes.empty());
+    std::cout << "  -> PASSED: Disconnected graph reported unreachable.\n";
+}
+
+void test_dfs_cycle_handling() {
+    std::cout << "[TEST] DFS: Cycle-safe traversal...\n";
+    Graph g;
+    g.nodes = {{"A", "A"}, {"B", "B"}, {"C", "C"}, {"D", "D"}};
+    g.edges = {
+        {"e1", "A", "B", 1.0},
+        {"e2", "B", "C", 1.0},
+        {"e3", "C", "A", 1.0},
+        {"e4", "C", "D", 1.0}
+    };
+    g.isDirected = false;
+
+    auto snaps = execute_dfs(g, "A", "D");
+    assert(snaps.back().status == "found");
+    assert(snaps.back().pathNodes.front() == "A" && snaps.back().pathNodes.back() == "D");
+    std::cout << "  -> PASSED: Cycle handled safely without infinite loop.\n";
+}
+
+void test_dfs_source_equals_destination() {
+    std::cout << "[TEST] DFS: Source equals destination...\n";
+    Graph g;
+    g.nodes = {{"A", "A"}, {"B", "B"}};
+    g.edges = {{"e1", "A", "B", 5.0}};
+
+    auto snaps = execute_dfs(g, "A", "A");
+    assert(snaps.back().status == "found");
+    assert(snaps.back().hopCount == 0);
+    assert(snaps.back().totalCost == 0.0);
+    assert(snaps.back().pathNodes == (std::vector<std::string>{"A"}));
+    std::cout << "  -> PASSED: Source == destination handled trivially.\n";
+}
+
+void test_dfs_directed_graph() {
+    std::cout << "[TEST] DFS: Directed graph enforcement...\n";
+    Graph g;
+    g.nodes = {{"A", "A"}, {"B", "B"}};
+    g.edges = {{"e1", "A", "B", 3.0}};
+    g.isDirected = true;
+
+    auto forward = execute_dfs(g, "A", "B");
+    assert(forward.back().status == "found");
+
+    auto reverse = execute_dfs(g, "B", "A");
+    assert(reverse.back().status == "unreachable");
+    std::cout << "  -> PASSED: Directed edges respected.\n";
+}
+
+void test_dfs_deterministic_order() {
+    std::cout << "[TEST] DFS: Deterministic execution order...\n";
+    Graph g;
+    g.nodes = {{"S", "S"}, {"Z", "Z"}, {"A", "A"}, {"M", "M"}, {"T", "T"}};
+    g.edges = {
+        {"e1", "S", "Z", 1.0},
+        {"e2", "S", "A", 1.0},
+        {"e3", "S", "M", 1.0},
+        {"e4", "M", "T", 1.0}
+    };
+    g.isDirected = false;
+
+    auto s1 = execute_dfs(g, "S", "T");
+    auto s2 = execute_dfs(g, "S", "T");
+    assert(s1.size() == s2.size());
+    for (size_t i = 0; i < s1.size(); ++i) {
+        assert(s1[i].stepNumber == s2[i].stepNumber);
+        assert(s1[i].operation == s2[i].operation);
+        assert(s1[i].activeVertex == s2[i].activeVertex);
+    }
+    std::cout << "  -> PASSED: Deterministic execution order verified.\n";
+}
+
+void test_dfs_invalid_inputs() {
+    std::cout << "[TEST] DFS: Invalid input rejection...\n";
+    Graph empty;
+    assert(execute_dfs(empty, "A", "B")[0].status == "invalid");
+
+    Graph missingEndpoint;
+    missingEndpoint.nodes = {{"A", "A"}};
+    assert(execute_dfs(missingEndpoint, "A", "Z")[0].status == "invalid");
+
+    Graph selfLoop;
+    selfLoop.nodes = {{"A", "A"}};
+    selfLoop.edges = {{"e1", "A", "A", 1.0}};
+    assert(execute_dfs(selfLoop, "A", "A")[0].status == "invalid");
+
+    Graph duplicateEdge;
+    duplicateEdge.nodes = {{"A", "A"}, {"B", "B"}};
+    duplicateEdge.edges = {{"e1", "A", "B", 1.0}, {"e2", "B", "A", 2.0}};
+    duplicateEdge.isDirected = false;
+    assert(execute_dfs(duplicateEdge, "A", "B")[0].status == "invalid");
+
+    std::cout << "  -> PASSED: All invalid inputs rejected.\n";
+}
+
 int main() {
     std::cout << "========================================\n";
     std::cout << "  PathScope C++ Core Algorithm Tests\n";
@@ -498,6 +802,16 @@ int main() {
     test_bfs_duplicate_parallel_edges();
     test_bfs_self_loop();
 
+    // DFS Tests
+    test_dfs_stack_and_discovery_order();
+    test_dfs_backtracking();
+    test_dfs_disconnected();
+    test_dfs_cycle_handling();
+    test_dfs_source_equals_destination();
+    test_dfs_directed_graph();
+    test_dfs_deterministic_order();
+    test_dfs_invalid_inputs();
+
     // Dijkstra Tests
     test_dijkstra_real_min_heap_extraction();
     test_dijkstra_equal_priority_tie_breaking();
@@ -514,8 +828,17 @@ int main() {
     test_dijkstra_duplicate_parallel_edges();
     test_dijkstra_self_loop();
 
+    // Floyd-Warshall Tests
+    test_fw_all_pairs_and_path();
+    test_fw_negative_edges();
+    test_fw_negative_cycle_detection();
+    test_fw_disconnected();
+    test_fw_positive_cycle();
+    test_fw_source_equals_destination();
+    test_fw_deterministic_and_invalid();
+
     std::cout << "========================================\n";
-    std::cout << "  ALL C++ ALGORITHM TESTS PASSED! (25/25)\n";
+    std::cout << "  ALL C++ ALGORITHM TESTS PASSED! (40/40)\n";
     std::cout << "========================================\n";
     return 0;
 }
